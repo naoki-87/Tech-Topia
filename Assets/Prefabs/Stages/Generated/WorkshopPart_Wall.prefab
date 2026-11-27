@@ -404,3 +404,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SteamEngineer.StagePart
   kind: 1
   weight: 1
+  footprintSize: {x: 1, y: 3}
+  blocksMainRoute: 1
+  requiresSpecialAction: 0

@@ -1,17 +1,23 @@
 using UnityEngine;
+
 namespace SteamEngineer
 {
-    // ステージ下に置く Trigger。落ちたらダメージを与えて PlayerSpawn に戻す
     public class KillZone : MonoBehaviour
     {
         public int damage = 2;
-        void OnTriggerEnter2D(Collider2D c)
+        public Transform respawnPoint;
+
+        void OnTriggerEnter2D(Collider2D other)
         {
-            if (!c.TryGetComponent(out PlayerController p)) return;
-            p.TakeHit(damage, transform.position);
-            var spawn = GameObject.Find("PlayerSpawn");
-            if (spawn) p.transform.position = spawn.transform.position;
-            if (p.TryGetComponent(out Rigidbody2D rb)) rb.linearVelocity = Vector2.zero;
+            if (!other.TryGetComponent(out PlayerController player)) return;
+            player.TakeHit(damage, transform.position);
+            if (respawnPoint != null) player.transform.position = respawnPoint.position;
+            else
+            {
+                var spawn = GameObject.Find("PlayerSpawn");
+                if (spawn != null) player.transform.position = spawn.transform.position;
+            }
+            if (player.TryGetComponent(out Rigidbody2D body)) body.linearVelocity = Vector2.zero;
         }
     }
 }

@@ -9,5 +9,8 @@ namespace SteamEngineer
     {
         public StagePartKind kind;
         [Min(0f)] public float weight = 1f;
+        [Min(1)] public Vector2Int footprintSize = Vector2Int.one;
+        public bool blocksMainRoute = true;
+        public bool requiresSpecialAction;
     }
 }

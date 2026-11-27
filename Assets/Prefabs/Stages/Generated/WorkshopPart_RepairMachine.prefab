@@ -47,6 +47,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SteamEngineer.StagePart
   kind: 3
   weight: 1
+  footprintSize: {x: 1, y: 1}
+  blocksMainRoute: 1
+  requiresSpecialAction: 0
 --- !u!1001 &5516406168632503384
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -57,11 +60,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2604530995428239028, guid: 9ac5bc22b94a7d5468ad4d8da9ae7b42, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0
+      value: 0.5
       objectReference: {fileID: 0}
     - target: {fileID: 2604530995428239028, guid: 9ac5bc22b94a7d5468ad4d8da9ae7b42, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0
+      value: 0.5
       objectReference: {fileID: 0}
     - target: {fileID: 2604530995428239028, guid: 9ac5bc22b94a7d5468ad4d8da9ae7b42, type: 3}
       propertyPath: m_LocalPosition.z

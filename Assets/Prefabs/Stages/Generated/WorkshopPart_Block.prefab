@@ -92,6 +92,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SteamEngineer.StagePart
   kind: 2
   weight: 1
+  footprintSize: {x: 1, y: 1}
+  blocksMainRoute: 1
+  requiresSpecialAction: 0
 --- !u!1 &8910251319942132443
 GameObject:
   m_ObjectHideFlags: 0

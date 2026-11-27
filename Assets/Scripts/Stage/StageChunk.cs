@@ -10,6 +10,13 @@ namespace SteamEngineer
         public string entrySocket = "Ground";
         public string exitSocket = "Ground";
         [Min(0)] public int difficulty = 1;
+        [Min(1)] public Vector2Int gridSize = new Vector2Int(12, 8);
+        [Tooltip("Height of the flat main route floor surface in chunk-local units.")]
+        public float routeFloorY;
+        // Each entry is (start X cell, gap width in cells); the main route is at floor level.
+        public Vector2Int[] routeGaps = System.Array.Empty<Vector2Int>();
+        // Each entry is (X cell, step rise in cells) for authored route transitions.
+        public Vector2Int[] routeSteps = System.Array.Empty<Vector2Int>();
 
         public bool IsValid => entry != null && exit != null;
 

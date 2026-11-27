@@ -26,6 +26,13 @@ MonoBehaviour:
   - {fileID: 4873046591016582827, guid: fd4985bf3c271a34d99abeea7e25a3f7, type: 3}
   - {fileID: 6304983885305693672, guid: 7172daca15fc3354fa081e3a5874f315, type: 3}
   - {fileID: 4045771668540325719, guid: 758ebe7bc0789ed4f82f1f36c00891d4, type: 3}
+  groundSurfaceTile: {fileID: 11400000, guid: 7e99f7a0c45339b41bbe069d1d908ff6, type: 2}
+  groundInteriorTile: {fileID: 11400000, guid: 7e99f7a0c45339b41bbe069d1d908ff6, type: 2}
+  groundInteriorDepth: 4
+  boundaryWallTile: {fileID: 11400000, guid: 7e99f7a0c45339b41bbe069d1d908ff6, type: 2}
+  maxBasicJumpRise: 2
+  maxBasicJumpGap: 4
+  basicPlayerBodyHeight: 1.4
   minMiddleChunks: 2
   maxMiddleChunks: 3
   avoidRepeatingChunks: 1

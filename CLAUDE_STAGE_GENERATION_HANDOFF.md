@@ -6,6 +6,8 @@ Tech×Topiaのステージを、壁・床・足場・障害物・ギミック・
 
 この資料を受け取ったら、最初に現在のUnityプロジェクトとこの資料内の現状を確認する。Play Mode確認がまだなら、生成コードを大きく拡張する前に、既存の工房生成を動かして不具合・重なり・通行性を確認する。その後、確認結果に基づいてユーザーの希望に沿って改善する。
 
+生成共通ルール（Spawn/Goal、基本アクションだけの到達性、両端の上端+10セル壁、最低地面-10セルの全幅KillZone）は [STAGE_GENERATION_RULES.md](STAGE_GENERATION_RULES.md) を仕様の基準として扱う。
+
 ## ゲーム概要
 
 - スチームパンク×ローグライト×横スクロールアクション。主人公はエンジニア。
@@ -29,6 +31,10 @@ Tech×Topiaのステージを、壁・床・足場・障害物・ギミック・
 - 必須部品（工房では敵）が配置できなければ生成失敗にして、従来の`stagePrefabs`へフォールバック。
 - `AreaData.generatedStages`がある通常ステージだけ自動生成する。ボスは既存Prefab。
 
+## 方針
+
+ハイブリッド方式で進める。各room chunkの通路、穴、重要ギミックの位置を手作りし、通行確認済みchunkを自動接続する。部品の自動配置はfootprintと通路チェックを通るものに限る。全面手作りへ戻すかは、chunk制作コストと複数seedでの品質を比較してから判断する。
+
 ## 主なファイル
 
 | ファイル | 役割 |
@@ -38,6 +44,7 @@ Tech×Topiaのステージを、壁・床・足場・障害物・ギミック・
 | `Assets/Scripts/Stage/StagePart.cs` | 配置するPrefabの分類と抽選weight |
 | `Assets/Scripts/Stage/StagePartSocket.cs` | 部品の種類、必須指定、出現確率、Scene Gizmo |
 | `Assets/Scripts/Stage/StageGenerator.cs` | seedに基づく部屋選択・接続・部品配置 |
+| `Assets/Editor/StageGenerationQualityCheck.cs` | 既知seed＋128 seedで成功率と再現性を集計するEditor品質チェック |
 | `Assets/Scripts/Stage/StageLoader.cs` | 通常ステージ生成呼び出し、従来Prefabへのfallback、PlayerSpawn |
 | `Assets/Scripts/Core/AreaData.cs` | エリアの生成Profile参照 |
 | `Assets/Scripts/Core/RunState.cs` / `GameManager.cs` | 周回seedとラン状態 |
@@ -46,6 +53,7 @@ Tech×Topiaのステージを、壁・床・足場・障害物・ギミック・
 | `Assets/Data/Areas/Area_Workshop.asset` | 工房エリア。`generatedStages`参照を持つ |
 | `Assets/Prefabs/Stages/Generated/` | 生成済み部屋Prefabと部品Prefab |
 | `STAGE_GENERATION_PLAN.md` | 方式と試作、確認項目の設計メモ |
+| `STAGE_GENERATION_RULES.md` | Spawn／Goal、基本到達性、境界壁、KillZoneの共通仕様 |
 | `PROJECT_STATUS.md` | プロジェクト全体の引き継ぎ状況 |
 
 ## 現在ある工房アセット
@@ -70,26 +78,38 @@ Tech×Topiaのステージを、壁・床・足場・障害物・ギミック・
 - ビルダーの完了ログ、batchmodeの正常終了、C#コンパイルエラーがないことを確認した。
 - `Area_Workshop.generatedStages`がProfileを参照し、部品Prefab5種と中間部屋のsocketが作られていることを確認した。
 - `git diff --check`を実行した。
+- ClaudeレビューT0相当の読み取り照合で、PlayerControllerとPhysics2Dの値を確認した。移動速度6、ジャンプ速度12、Gravity Scale 3、ダッシュ速度16／0.15秒、重力-9.81。
+- T1ログ改善コードを追加。Unity 6000.4.1f1 batchmodeは終了コード0で、C#コンパイルエラーなし、ビルダー完了を確認した。run seed、stage seed、エリア／ステージ、部屋名、種別別部品数、スキップsocket、fallback理由、所要時間を1行にまとめる。
+- 部品footprint、重複／範囲外／連続障害検査、ギミックsocket優先、stage全幅KillZone、PlayerSpawn直接参照、修理機械の半セル配置補正、Middle_Bの2セル穴を実装済み。chunk接続をまたぐ床高・連続障害幅の判定も追加し、batchmodeコンパイルとBuilder成功を確認。共通ルールは`STAGE_GENERATION_RULES.md`を参照。
+- ユーザーがseed `1096923608` でPlay Modeを実行し、生成成功ログを返した。選択chunkはStart→Middle_C→Middle_A→Middle_B→End。部品はEnemy3/Gimmick1/Platform1/Wall1、Obstacle0、`ms=33`。
+- 初回プレイでKillZone未発火／修理機械の埋まり、別runでSpawn／Goal判定によるfallbackが見つかった。判定を生成済みchunk instanceに対して行うよう修正し、失敗理由を個別化。batchmode再コンパイルとBuilder実行後、ユーザーが生成ルールどおりの表示、KillZone、修理ギミックの正常動作を確認。
 
 ### 未確認（最優先）
 
-- Unity Play Modeで実際に通常ステージが生成されるか。
-- PlayerSpawn、床の接地、敵の挙動、KillZone、StageGoalからガレージへの進行。
-- 部品のCollider、レイヤー、Spriteの見え方、socket位置、敵との重なり、プレイヤーが通れない配置の有無。
+- 複数seedとエリア通しで通常ステージが安定するか。
+- 敵の挙動、StageGoalからガレージへの進行、複数seedでの生成品質。
+- 部品のCollider、レイヤー、Sprite、敵との重なりや複数seedでの通行性。chunk接続をまたぐ判定は実装したが、Play Mode未確認。
 - seedが同じとき再現し、異なるseedで部屋／部品の組み合わせが変わるか。
 - 既存Prefabへfallbackした場合も正常にプレイできるか。
+- 成功／fallback両方の`[StageGen]`ログを確認済み。旧仕様の品質チェックでは既知seed＋128 seedの129件が全て生成成功し、失敗理由・同seed不一致なし。
+- Unity Editorを閉じた状態でbatchmodeコンパイルとWorkshop Builderを実行済み。正常終了し、C#コンパイルエラーなし。GroundInteriorを含むPrefab/Profileを再生成。ユーザーPlay Mode報告で生成、KillZone、修理ギミック、4セル地面と穴を確認済み。
+- 新しい厚み品質検査で`GROUND_SURFACE_MISSING`が出た原因は、部品Prefab内の同名`Ground` Tilemapを拾う検査側の誤り。`StageGenerationQualityCheck`をチャンク直下のGridだけ検査するよう修正。ユーザーの修正版実行結果は既知seed `806796874` と `1000..1127` で129/129成功、失敗理由・同seed不一致なし。
+- ユーザーPlay Mode確認で、地面内部4セルの厚みと穴が正常。従来のKillZoneと修理ギミックも正常動作確認済み。新しいchunk接続判定を複数seedでPlay Mode確認し、その後エリア展開へ進む。
+- Editor品質チェックはUnity Tools > Tech×Topia >「工房ステージ生成品質チェック（128 seed）」で再実行できる。既知fallback seed `806796874` と `1000..1127` を各2回生成する。
+- 初期の各部屋別KillZoneとMiddle_Bの穴配置には問題があったが、全幅KillZoneと2セル穴に更新済み。ユーザーPlay Mode確認ではKillZoneが動作。
 
 生成コードやEditorビルダーの実行成功は、ゲーム内での動作確認を意味しない。資料ではこの区別を保つこと。
 
 ## 実装上の注意点・レビュー観点
 
-1. `StageGenerator.PlaceParts`は現状、部屋の全socketからPrefabを選ぶだけで、衝突・占有領域・プレイヤーの通路・ジャンプ到達性を検査しない。socket位置によっては壁や足場が重なる可能性がある。
+1. `StageGenerator.PlaceParts`はfootprintによるchunk内の重なり・範囲確認と簡易ルート判定、chunk接続をまたぐ障害幅を確認する。Collider形状による厳密な占有・物理ジャンプ軌道の判定はしない。
 2. 部品PrefabはsocketのTransform位置・回転へルートを合わせる。Tilemap部品はroot原点基準で作られているため、socket位置をセル基準で設定する。
-3. 中間部屋CにはPlatform socketとGimmick socketが近接している。両方出た場合の干渉をPlay Modeで重点確認する。
-4. 歩行敵Prefabはwrapperの子オブジェクト。Root/childのレイヤー、初期化処理、敵AIの有効化が既存Prefabの期待どおりかを実機確認する。
+3. 中間部屋CのPlatform socketとGimmick socketは近接するため、配置時の重なり検査とギミック優先を維持する。
+4. Middle_Bの穴はx=5,6のy=-1を開け、上段タイルを置かない構成で生成済み。
+5. 歩行敵Prefabはwrapperの子オブジェクト。Root/childのレイヤー、初期化処理、敵AIの有効化は複数seedのPlay Modeで確認する。
 5. `StageGenerator`はUnityのglobal `Random.state`を保存・復元している。再現性を壊さないよう、追加の乱数利用もこのseed付き生成処理内に閉じ込める。将来的には独立した乱数Generatorへ置き換える案もある。
 6. `avoidRepeatingChunks`は同じステージ内の部屋再利用を制限する。Profile候補数や中間部屋数を変える際は、選択不能でfallbackしないよう候補数を確認する。
-7. `StageLoader`が生成後に`GameObject.Find("PlayerSpawn")`を使うので、複数のSpawn名を増やさず、開始chunkのものだけにする。
+7. 生成成功時は`StageLoader`がreportのSpawn参照を使う。手作りPrefabへfallbackした場合は`GameObject.Find("PlayerSpawn")`を使う。
 8. 現状の自動生成は横方向の`Ground`接続が中心。縦分岐、報酬ルート、エリア別の敵・素材・ギミック表現は未実装。
 9. 今後、コードを変更する前にUnityプロジェクトと作業ツリーの差分を確認し、ユーザーの既存変更を上書きしない。
 
@@ -102,13 +122,9 @@ Tech×Topiaのステージを、壁・床・足場・障害物・ギミック・
 
 ## 次の作業手順
 
-1. Unityでプロジェクトを開き、Consoleのエラーを確認する。
-2. Titleから工房の通常ステージを開始し、生成ログのseed・sections・parts数を確認する。
-3. 数ステージ分を遊び、spawn、移動・ジャンプ、敵、部品の当たり判定、落下復帰、Goal、ガレージ遷移を確認する。
-4. 問題はseedと部屋名／socket名を記録して再現し、socket位置や部品形状を直す。通れない部屋列がある場合は到達性の検査または接続候補制約を先に加える。
-5. 動作確認後、seed固定のEditorプレビューまたは開発用再現手段を整え、複数seedで配置の偏り・重複を評価する。
-6. 安定したらProfileの難易度予算、敵／ギミック頻度、報酬部屋、エリア別部品カタログへ拡張する。新エリアは一度に1つずつ行う。
-7. 各段階の実施内容、未確認事項、Unityログ上のエラー／警告、手動確認結果を記録する。
+1. 新しいchunk接続判定と4セル地面をPlay Modeで複数seed確認する。品質チェック上の地面厚み・穴抜け・接続・再現性は129/129で確認済み。
+2. 通行性が保てなければchunkを手作り追加または候補制約を強め、工房で安定したら他エリアへ広げる。
+3. 安定したら難易度予算、敵／ギミック頻度、報酬部屋へ拡張する。
 
 ## Claudeへ最初に渡す依頼文
 

@@ -24,23 +24,17 @@ namespace SteamEngineer.EditorTools
                 throw new InvalidOperationException("Workshop area, Square tile, Goal, Walker, or repair machine prefab is missing.");
 
             EnsureFolder("Assets/Prefabs/Stages", "Generated");
-            var walkerPart = BuildWrapperPart("WorkshopPart_Walker", enemy, StagePartKind.Enemy);
-            var repairPart = BuildWrapperPart("WorkshopPart_RepairMachine", repair, StagePartKind.Gimmick);
-            var blockPart = BuildTilePart("WorkshopPart_Block", tile, StagePartKind.Obstacle, new[] { new Vector3Int(0, 0, 0) });
+            var walkerPart = BuildWrapperPart("WorkshopPart_Walker", enemy, StagePartKind.Enemy, Vector3.zero, new Vector2Int(1, 2), false);
+            var repairPart = BuildWrapperPart("WorkshopPart_RepairMachine", repair, StagePartKind.Gimmick, new Vector3(0.5f, 0.5f, 0f), Vector2Int.one, true);
+            var blockPart = BuildTilePart("WorkshopPart_Block", tile, StagePartKind.Obstacle, new[] { new Vector3Int(0, 0, 0) }, true);
             var platformPart = BuildTilePart("WorkshopPart_RaisedPlatform", tile, StagePartKind.Platform, new[]
             {
                 new Vector3Int(0, 0, 0), new Vector3Int(1, 0, 0), new Vector3Int(2, 0, 0)
-            });
+            }, true);
             var wallPart = BuildTilePart("WorkshopPart_Wall", tile, StagePartKind.Wall, new[]
             {
                 new Vector3Int(0, 0, 0), new Vector3Int(0, 1, 0), new Vector3Int(0, 2, 0)
-            });
-
-            var start = BuildChunk("Workshop_Start", tile, goal, ChunkKind.Start, 0);
-            var middleA = BuildChunk("Workshop_Middle_A", tile, goal, ChunkKind.Middle, 0);
-            var middleB = BuildChunk("Workshop_Middle_B", tile, goal, ChunkKind.Middle, 1);
-            var middleC = BuildChunk("Workshop_Middle_C", tile, goal, ChunkKind.Middle, 2);
-            var end = BuildChunk("Workshop_End", tile, goal, ChunkKind.End, 0);
+            }, true);
 
             var profile = AssetDatabase.LoadAssetAtPath<StageGenerationProfile>(ProfilePath);
             if (profile == null)
@@ -48,6 +42,15 @@ namespace SteamEngineer.EditorTools
                 profile = ScriptableObject.CreateInstance<StageGenerationProfile>();
                 AssetDatabase.CreateAsset(profile, ProfilePath);
             }
+            if (profile.groundSurfaceTile == null) profile.groundSurfaceTile = tile;
+            if (profile.groundInteriorTile == null) profile.groundInteriorTile = tile;
+            profile.groundInteriorDepth = 4;
+
+            var start = BuildChunk("Workshop_Start", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.Start, 0);
+            var middleA = BuildChunk("Workshop_Middle_A", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.Middle, 0);
+            var middleB = BuildChunk("Workshop_Middle_B", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.Middle, 1);
+            var middleC = BuildChunk("Workshop_Middle_C", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.Middle, 2);
+            var end = BuildChunk("Workshop_End", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.End, 0);
             profile.startChunks = new[] { start.GetComponent<StageChunk>() };
             profile.middleChunks = new[] { middleA.GetComponent<StageChunk>(), middleB.GetComponent<StageChunk>(), middleC.GetComponent<StageChunk>() };
             profile.endChunks = new[] { end.GetComponent<StageChunk>() };
@@ -56,6 +59,10 @@ namespace SteamEngineer.EditorTools
                 walkerPart.GetComponent<StagePart>(), repairPart.GetComponent<StagePart>(), blockPart.GetComponent<StagePart>(),
                 platformPart.GetComponent<StagePart>(), wallPart.GetComponent<StagePart>()
             };
+            profile.boundaryWallTile = tile;
+            profile.maxBasicJumpRise = 2f;
+            profile.maxBasicJumpGap = 4f;
+            profile.basicPlayerBodyHeight = 1.4f;
             profile.minMiddleChunks = 2;
             profile.maxMiddleChunks = 3;
             profile.avoidRepeatingChunks = true;
@@ -68,7 +75,8 @@ namespace SteamEngineer.EditorTools
 
         enum ChunkKind { Start, Middle, End }
 
-        static GameObject BuildChunk(string name, TileBase tile, GameObject goalPrefab, ChunkKind kind, int layout)
+        static GameObject BuildChunk(string name, TileBase surfaceTile, TileBase interiorTile, int interiorDepth,
+            GameObject goalPrefab, ChunkKind kind, int layout)
         {
             string path = $"{Folder}/{name}.prefab";
             var root = new GameObject(name);
@@ -91,6 +99,13 @@ namespace SteamEngineer.EditorTools
                 var renderer = ground.GetComponent<TilemapRenderer>();
                 renderer.sortingOrder = 0;
 
+                var interior = new GameObject("GroundInterior", typeof(Tilemap), typeof(TilemapRenderer));
+                interior.layer = 6;
+                interior.transform.SetParent(gridRoot.transform, false);
+                var interiorMap = interior.GetComponent<Tilemap>();
+                interiorMap.tileAnchor = new Vector3(0.5f, 0.5f, 0f);
+                interior.GetComponent<TilemapRenderer>().sortingOrder = 0;
+
                 var body = ground.AddComponent<Rigidbody2D>();
                 body.bodyType = RigidbodyType2D.Static;
                 var tileCollider = ground.AddComponent<TilemapCollider2D>();
@@ -101,20 +116,13 @@ namespace SteamEngineer.EditorTools
                 for (int x = 0; x < 12; x++)
                 {
                     bool gap = kind == ChunkKind.Middle && layout == 1 && (x == 5 || x == 6);
-                    if (!gap) map.SetTile(new Vector3Int(x, -1, 0), tile);
+                    if (gap) continue;
+                    map.SetTile(new Vector3Int(x, -1, 0), surfaceTile);
+                    for (int depth = 1; depth <= interiorDepth; depth++)
+                        interiorMap.SetTile(new Vector3Int(x, -1 - depth, 0), interiorTile);
                 }
                 if (kind == ChunkKind.Middle && layout == 1)
-                {
-                    map.SetTile(new Vector3Int(5, 0, 0), tile);
-                    map.SetTile(new Vector3Int(6, 0, 0), tile);
-                }
-
-                var killObject = new GameObject("KillZone", typeof(BoxCollider2D), typeof(KillZone));
-                killObject.transform.SetParent(root.transform, false);
-                killObject.transform.localPosition = new Vector3(6f, -5f, 0f);
-                var killCollider = killObject.GetComponent<BoxCollider2D>();
-                killCollider.isTrigger = true;
-                killCollider.size = new Vector2(12f, 1f);
+                    chunk.routeGaps = new[] { new Vector2Int(5, 2) };
 
                 if (kind == ChunkKind.Start)
                     Marker(root.transform, "PlayerSpawn", new Vector3(1.5f, 1f, 0f));
@@ -150,15 +158,18 @@ namespace SteamEngineer.EditorTools
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
-        static GameObject BuildWrapperPart(string name, GameObject source, StagePartKind kind)
+        static GameObject BuildWrapperPart(string name, GameObject source, StagePartKind kind, Vector3 childOffset, Vector2Int footprint, bool blocksMainRoute)
         {
             var root = new GameObject(name);
             try
             {
-                root.AddComponent<StagePart>().kind = kind;
+                var part = root.AddComponent<StagePart>();
+                part.kind = kind;
+                part.footprintSize = footprint;
+                part.blocksMainRoute = blocksMainRoute;
                 var child = (GameObject)PrefabUtility.InstantiatePrefab(source);
                 child.transform.SetParent(root.transform, false);
-                child.transform.localPosition = Vector3.zero;
+                child.transform.localPosition = childOffset;
                 child.transform.localRotation = Quaternion.identity;
                 child.transform.localScale = Vector3.one;
                 var saved = PrefabUtility.SaveAsPrefabAsset(root, $"{Folder}/{name}.prefab");
@@ -168,12 +179,21 @@ namespace SteamEngineer.EditorTools
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
-        static GameObject BuildTilePart(string name, TileBase tile, StagePartKind kind, Vector3Int[] cells)
+        static GameObject BuildTilePart(string name, TileBase tile, StagePartKind kind, Vector3Int[] cells, bool blocksMainRoute)
         {
             var root = new GameObject(name);
             try
             {
-                root.AddComponent<StagePart>().kind = kind;
+                var part = root.AddComponent<StagePart>();
+                part.kind = kind;
+                part.blocksMainRoute = blocksMainRoute;
+                int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
+                foreach (var cell in cells)
+                {
+                    minX = Mathf.Min(minX, cell.x); minY = Mathf.Min(minY, cell.y);
+                    maxX = Mathf.Max(maxX, cell.x); maxY = Mathf.Max(maxY, cell.y);
+                }
+                part.footprintSize = new Vector2Int(maxX - minX + 1, maxY - minY + 1);
                 var gridRoot = new GameObject("Grid", typeof(Grid));
                 gridRoot.transform.SetParent(root.transform, false);
                 var ground = new GameObject("Ground", typeof(Tilemap), typeof(TilemapRenderer));

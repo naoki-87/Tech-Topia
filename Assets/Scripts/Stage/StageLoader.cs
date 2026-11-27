@@ -1,4 +1,5 @@
 using UnityEngine;
+using Stopwatch = System.Diagnostics.Stopwatch;
 namespace SteamEngineer
 {
     // Stage シーンに配置。エリアの通常ステージPrefab(ランダム)またはボスPrefabを生成し、"PlayerSpawn" にプレイヤーを出す
@@ -8,6 +9,7 @@ namespace SteamEngineer
         void Start()
         {
             var run = GameManager.Instance.Run; var area = run.current;
+            Transform playerSpawn = null;
             if (Camera.main != null) { Camera.main.clearFlags = CameraClearFlags.SolidColor; Camera.main.backgroundColor = area.backgroundColor; }
             if (area.background != null && Camera.main != null)
             {
@@ -23,17 +25,43 @@ namespace SteamEngineer
             else
             {
                 int seed = unchecked(run.generationSeed + (run.stagesCleared + 1) * 10007 + run.stageIndex);
-                var generated = area.generatedStages != null ? StageGenerator.TryGenerate(area.generatedStages, seed) : null;
+                var timer = Stopwatch.StartNew();
+                var report = new StageGenerationReport();
+                GameObject generated = null;
+                if (area.generatedStages != null)
+                    generated = StageGenerator.TryGenerate(area.generatedStages, seed, out report);
+                else
+                    report.failureReason = "PROFILE_MISSING";
+
+                string result;
                 if (generated == null)
                 {
                     if (area.stagePrefabs != null && area.stagePrefabs.Length > 0)
+                    {
                         Instantiate(area.stagePrefabs[Random.Range(0, area.stagePrefabs.Length)]);
-                    else Debug.LogError($"Area {area.name} に通常ステージPrefabも生成プロファイルもありません");
+                        result = $"FALLBACK({report.failureReason ?? "GENERATION_FAILED"})";
+                    }
+                    else
+                    {
+                        result = $"FALLBACK({report.failureReason ?? "GENERATION_FAILED"}|NO_LEGACY_PREFAB)";
+                        Debug.LogError($"Area {area.name} に通常ステージPrefabも生成プロファイルもありません");
+                    }
                 }
+                else result = "OK";
+                if (generated != null) playerSpawn = report.playerSpawn;
+
+                timer.Stop();
+                string chunks = string.Join(",", report.chunkNames);
+                string skipped = string.Join(",", report.skippedSockets);
+                Debug.Log($"[StageGen] runSeed={run.generationSeed} stageSeed={seed} area={area.name} stage={run.stageIndex} chunks=[{chunks}] parts={{Enemy:{report.enemyCount},Gimmick:{report.gimmickCount},Platform:{report.platformCount},Obstacle:{report.obstacleCount},Wall:{report.wallCount}}} skipped=[{skipped}] result={result} ms={timer.ElapsedMilliseconds}");
             }
             Debug.Log($"[難易度] 装備パワー {run.EquipPower()} → 敵HP ×{GameManager.Instance.EnemyHpMul:0.00} / ダメージ +{GameManager.Instance.EnemyDmgBonus}");
-            var spawn = GameObject.Find("PlayerSpawn");
-            Instantiate(playerPrefab, spawn ? spawn.transform.position : Vector3.zero, Quaternion.identity);
+            if (playerSpawn == null)
+            {
+                var spawn = GameObject.Find("PlayerSpawn");
+                if (spawn != null) playerSpawn = spawn.transform;
+            }
+            Instantiate(playerPrefab, playerSpawn ? playerSpawn.position : Vector3.zero, Quaternion.identity);
         }
     }
 }
