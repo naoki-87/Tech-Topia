@@ -1,6 +1,8 @@
 # ステージ自動生成
 
-共通仕様の単一基準は [STAGE_GENERATION_RULES.md](STAGE_GENERATION_RULES.md)。生成Profileやchunkを増やすときは、Spawn/Goal、基本アクション到達性、両端壁、全幅KillZoneの各ルールを守る。
+共通仕様の単一基準は [STAGE_GENERATION_RULES.md](STAGE_GENERATION_RULES.md)。生成Profileやchunkを増やすときは、Spawn/Goal、共通移動（地上1回＋空中1回のジャンプ・ダッシュ）を使う基本ルート、任意報酬ルート、両端壁、全幅KillZoneの各ルールを守る。
+
+次段階の方針は[STAGE_GENERATION_NEXT_PHASE_PROPOSAL.md](STAGE_GENERATION_NEXT_PHASE_PROPOSAL.md)。基本ルート共通アクション、エリア固有報酬ルート、飛行船の消える雲と穏やかな風はユーザー合意済み。数値上限は実装初期値で、Play Mode確認後に調整する。
 
 ## 目的と方式
 
@@ -23,7 +25,7 @@
 - 部屋を連結した後に部品ソケットを処理する。必須部品の候補がない場合は生成失敗とし、従来Prefabへフォールバックする。
 - `AreaData.generatedStages` がある通常ステージに限り生成し、未設定・生成失敗時は従来Prefabへフォールバック。ボスは従来の手作りPrefab。
 - 現在Profileが割り当てられているのは棄てられた工房（`Area_Workshop`）のみ。無人の飛行船（`Area_Airship`）で手作りステージが出るのは想定どおり。
-- 周回seedから各ステージのseedを作り、生成器の実行後にUnity乱数状態を復元。
+- 周回seedとステージ番号からstage seedを作る。`StageGenerator`内の抽選には専用の`System.Random(stageSeed)`を使い、Unity global Random stateを変更しない。最新N4監査でglobalRandomIsolation PASS、同seed生成差分0を確認。
 
 ## 今後の生成方針
 
@@ -39,9 +41,9 @@
 `Assets/Prefabs/Stages/Generated/` に以下を生成し、`Assets/Data/Areas/WorkshopGenerationProfile.asset` を `Area_Workshop.generatedStages` に割り当てた。
 
 - 開始部屋1つ：PlayerSpawn付き
-- 中間部屋3種：平坦な上段足場、小さな段差のある渡り、低い足場の配置。敵・追加足場・壁・障害物・修理ギミック用のソケットを配置。
+- 中間部屋6種：平坦な上段足場、小さな段差のある渡り、低い足場の配置、複数の穴パターンを含む。敵・追加足場・壁・障害物・修理ギミック用のソケットを配置。
 - 終了部屋1つ：Goal prefab／StageGoal付き
-- 全部屋：12ユニット幅、同じGroundソケット。表面`Ground`と内部`GroundInterior`を分離し、歩行面の下に4セルの内部層を置く。穴では両tilemapとも開ける。現在は仮素材としてSquareを両方に割り当てる。生成時にはchunk個別のKillZoneを無効化し、全幅のStageKillZoneを一つ配置する。
+- 全部屋：12ユニット幅、同じGroundソケット。表面`Ground`と内部`GroundInterior`を分離し、歩行面の下に4セルの内部層を置く。穴では両tilemapとも開ける。現在は仮素材としてSquareを両方に割り当てる。両tilemapに別々のStatic Composite Colliderを持たせる方針。生成時にはchunk個別のKillZoneを無効化し、全幅のStageKillZoneを一つ配置する。
 - Profile：中間部屋を2〜3個選び、同一ステージでの重複を避ける。
 - 部品カタログ：歩行敵、修理機械、ブロック、上段足場、壁を独立Prefabとして生成するEditorビルダーを用意。
 
@@ -70,11 +72,43 @@ T1ログ整備のコード変更を追加し、Unity 6000.4.1f1のbatchmode実�
  chunk接続点の位置・床高・障害幅を全体で確認する処理と、同seed構成比較を備えたEditor品質チェックを追加した。地面内部4セルと穴の内部層除外も実装。厚み検査で出た`GROUND_SURFACE_MISSING`は部品Prefab内の同名`Ground`を拾う誤検出と判明し、チャンク直下Gridに限定して修正。修正版をユーザーが実行し、既知seed＋128 seedの129/129成功、失敗理由なし、同seed不一致なし。Play Modeでも床の厚みと穴を確認済み。次は複数seedのPlay Mode確認後、工房が安定したら他エリアへ広げる。
 
 
-## 次の拡張
+## 現時点の設計目標と次タスク
 
-- 部屋ごとの難易度予算、敵とギミックの頻度、報酬分岐。
-- Physics2Dの実ジャンプ軌道に基づく到達性の精密化。
-- エリア別Profile、テーマTile、敵・ギミックプール。
-- 複数seedの品質チェックと新しいchunk接続判定をPlay Modeで確認する。
-- seedの表示や入力による再現機能。
-- ボスアリーナ生成は通常ステージの接続が安定してから検討。
+- 1ステージは4〜5部屋、全長48〜60ユニット。
+- 1エリアの部屋Prefabは開始2・中間6・終了2の計10種類を当面の目標とする。
+- 他エリアへ広げる前に工房の部屋作成を進め、生成と通行の品質を固める。
+- N6のGameManager `seedOverride`（0はランダム）とガレージのrun seed／次stage seed表示を実装し、ユーザーがseed固定の正常動作を確認済み。
+- N1の独立チェックを追加してUnityコンパイル済み。Editorメニュー **Tools > Tech×Topia > 工房ステージ独立到達性チェック（1000 seed×3 stage）** から実行可能。0.5ユニット間隔でCollider上の足場点を採取し、PlayerのBoxColliderサイズと移動・ジャンプ・重力値を使ったBoxCast時間サンプルでグラフ探索する。生成器の到達性ヘルパーとは別コード。
+- 検査用生成`TryGenerateForPhysicsAudit`は、tilemapによる生成器自身の経路合否を迂回して選択結果をCollider検査に渡す。対象はPlayerと衝突する静的Collider。実Rigidbodyの全軌道証明ではなく離散サンプルの近似。
+- N1結果：ユーザーがPlay Modeで実行し、既知seed `806796874` と `1000..1999` の1001件で `generated=1001 unreachable=0 missingGeometry=0 failureSeeds=[] cancelled=False` を確認。離散サンプルによる近似で、実Rigidbody全軌道の完全証明ではない。
+- N2初回ユーザー結果は129 stage／902方向テスト中94未通過だったが、床以外のColliderを含んでいたため検査器を修正。床だけを有効にした再検査で129/129生成、902方向テスト、`stalledSeams=0`、`incompletePasses=0`、失敗なしを確認。N2完了。
+- N3初回結果は床を誤検知したため無効。検査器を、立っているプレイヤーの頭上からジャンプ最高点までの垂直クリアランス列へ変更し、ユーザーが再実行。回帰seed＋128 seed、129 stage、`checkedClearanceColumns=12324`、`blockedColumns=0`、失敗seedなしを確認。0.5ユニット間隔の列サンプルであり、全移動軌跡の証明ではない。
+- N8：工房カタログを開始2／中間6／終了2の10部屋へ拡張。Editor Builderが10/10部屋を生成し、接続・地面厚み・穴・Spawn／Goal・room内KillZoneなしを検証して成功。実プレイで新部屋の組み合わせを通す確認は残る。
+- N5：StageGeneratorの選択抽選を`System.Random(stageSeed)`に分離。N4の監査で同seed配置一致（全3 stageで`deterministicMismatches=0`）と`globalRandomIsolation=PASS`を確認。
+- N4：回帰seed＋1000 run seedをstage 0〜2ごとに実行。各stage `processed/generated/auditPassed=1001/1001`、generationFailures=0、auditFailures=0、fallback=0、footprintOverlapCells=0、failureSeeds空、deterministicMismatches=0。異なるchunk列はstage別に330／400／402種類。部品の種別・個数分布もログで取得済み。
+- 最新ProfileでN1〜N3を再検査済み。N1はstage別1001/1001到達、N2は904方向停止0、N3は11,654列閉塞0。N4詳細監査もstage別1001/1001合格、fallback・footprint重複・同seed不一致0、globalRandomIsolation PASS。
+- 代表seed `1326233371` で`Workshop_Start → Workshop_Middle_C → Workshop_Middle_F → Workshop_End_B`がPlay Modeに生成され、ユーザーがGoal到達後にガレージへ正常遷移したことを確認。
+
+## 今後の拡張候補
+
+- 自動監査をUnity batchmodeで実行可能。2026-11-29に回帰seed＋1000〜1999をstage 0〜2ごとに検査し、各1001/1001生成・監査合格、fallback 0、footprint重複0、同seed不一致0、globalRandomIsolation PASSを確認。詳細は`Temp/StageGenerationAudit.log`。
+- GroundInterior Collider欠落チェックを追加後に同じ1001 seed×3 stageの監査を再実行し、各stage 1001/1001合格、failure・fallback・重複・再現性不一致0、globalRandomIsolation PASS。ログ：`Temp/StageGenerationAuditAfterCollider.log`。
+- ユーザーが追加で20 seedをPlay Mode確認し、生成自体に問題なしと報告。床下3セル目付近から当たり判定がなくなる課題と、殺風景な見た目を今後作り込みたい意向がある。
+- 床下Collider問題へのコード修正としてBuilderがGroundInteriorにStatic Rigidbody2D・TilemapCollider2D・CompositeCollider2Dを追加し、Prefab検証・詳細品質監査でCollider欠落を検出するよう変更。ユーザーがUnity EditorでBuilderを実行しPrefabを再生成。Play Modeで床下地形全体の衝突と穴からの落下が正常と確認済み。追加Collider検査を含む詳細品質監査も全件合格。
+- Collider修正版でWindows Playerを再ビルド・起動。runSeed `97321353`、stageSeed `97331360`で工房chunk列が生成され、Player.logは`result=OK`。Mac Universal Playerも再ビルド成功。ユーザーの手元にMac実機がないため起動・工房生成確認はできず、ビルド成功までを確認範囲とする。
+- 部屋の見た目を作り込み、地形の表面／内部アート、背景、装飾、ギミック、敵の配置を改善する。これは今後の制作項目。
+- ロードマップStep7の共通敵AI基盤を作成。`EnemyAttackCycle`と`IEnemyAttackCycleBehaviour`が待機・予兆・攻撃・帰還の相を管理し、急降下型の鳥敵`EnemyDiver`で使用する。相の切替通知を公開し、将来アニメーションや視覚効果を状態に接続できる。Unity 6000.4.1f1のC#コンパイル成功。ユーザーが鳥敵の挙動確認完了を報告。具体的な敵バリエーションと個別の攻撃仕様は、ゲーム基盤がある程度固まった後に一緒に決める。
+- `EnemyWalker`、`EnemyFlyer`、`BossController`は今回変更していない。固有の巡回・追尾・ボス攻撃を保ち、共通サイクルへ移すのはそれぞれのテレグラフ仕様を決めてから行う。
+- 2026-12-02、ユーザーが既存飛行船ステージの上昇気流を確認し、すべて問題なく機能すると報告。共通AirCurrent値の復元後に進行不能は再発していないとの確認として記録する。
+- 2026-12-02、Unity Editorの`Tools/Tech×Topia/生成Profileレビュー表を出力`を実行。工房Profileは開始2／中間6／終了2部屋、すべて12×8セル。難易度値は0〜5。部品poolはPlatform／Wall／Obstacle／Gimmick／Enemy各1種類・weight 1。出力されたすべての必須socketはpool候補1、`requiredPoolMissing=False`。環境上限は`mainRouteLimits=False`、初期値は水平1.5・垂直加速度4.4・上昇速度2・雲滞在1.2。読み取り専用レポートのため負荷スコアは算出せず、詳細設計時に決める。
+- 2026-12-02、ユーザーがUnity Play Modeで独立Physics到達性チェックを実行。stage 0〜2各1,001件すべてgenerated、unreachable／missingGeometry／environmentFailures／failureSeedsは0。ユーザーはステージ進行も想定どおりと確認。
+- 2026-12-01、相遷移イベント追加後のWindows／Mac Playerを再ビルドし、Build Finished: Successと出力ファイルを確認。成果物は`Builds/Win_0.5.0_final/TechTopia.exe`、`Builds/Mac_0.5.0_final.app`。Windows Playerは出発ボーナス→工房選択→stage 0を表示し、Player.logで`runSeed=1062266440 stageSeed=1062276447 chunks=[Workshop_Start,Workshop_Middle_E,Workshop_Middle_C,Workshop_End_B] ... result=OK ms=19`を確認。Mac実機はユーザーの手元にないため、ビルド成功までを確認範囲とする。
+- 部屋難易度、socket、候補poolの読み取り専用レポート`StageGenerationProfileReport`を追加。初回batchmode／GUI起動はUnity License IPC問題で実行できなかったが、2026-12-02にUnity Editorからのレポート出力と内容を確認。
+- ステージ部屋の詳細レイアウトと敵ごとの詳細行動は基盤安定後の共同設計事項とし、現在の提案を確定仕様として扱わない。
+- 20 seedのPlay Mode確認はユーザー報告で完了。代表seedのGoal到達・Garage遷移も確認済み。
+- Collider修正版のWindows Player Buildを起動し、工房選択後にPlayer.logの`result=OK`を確認。Mac Universal Playerもビルド成功。Mac上の実行確認は未実施。
+- 部屋ごとの難易度予算、敵とギミックの頻度、エリア固有装備を使う任意報酬分岐を設計する。基本ルートは共通の地上1回＋空中1回のジャンプとダッシュを想定し、エリア固有装備を必須にしない。
+- 敵の動きの共通部品化、エリア別Profile／テーマTile／敵・ギミックプールを拡張する。
+- 飛行船などの別エリアへ広げる場合、消える雲と風・上昇気流を含む基本ルートの到達条件を検査する。
+- 手作り部屋PrefabはEditor Builderから生成される。部屋レイアウトを修正するときはPrefabだけを直接編集せず、`WorkshopGenerationPrototypeBuilder`へ変更を反映して再生成する。
+- Physics2D検査は現在も離散サンプル近似。全軌道の厳密証明や敵AIとの戦闘シミュレーションは今後の検討項目。

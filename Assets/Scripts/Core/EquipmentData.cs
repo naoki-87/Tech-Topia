@@ -13,7 +13,7 @@ namespace SteamEngineer
         public int hpBase, hpPerLevel;
         public float dmgRedBase, dmgRedPerLevel;        // 0.1 = 10%軽減
         public int attackBase, attackPerLevel;
-        public int extraJumps; public float dashCdReductionPerLevel;
+        public float dashCdReductionPerLevel;
         [Header("Energy")]
         public float energyMaxBase, energyMaxPerLevel;     // 胴: 最大エネルギー
         public float regenBase, regenPerLevel;             // 胴: 回復量

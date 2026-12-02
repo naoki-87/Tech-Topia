@@ -3,7 +3,8 @@ namespace SteamEngineer
 {
     public struct PlayerStats
     {
-        public int maxHp, attack, extraJumps;
+        public const int BaseAirJumps = 1; // Universal baseline air jump for every equipment set.
+        public int maxHp, attack;
         public float dmgReduction, dashCooldown, maxEnergy, energyRegen, energyCostMul;
         public float jumpMul, moveMul, airJumpCostMul, fallCap, attackBoxMul;      // ˆÚ“®‚Ü‚í‚è
         public float windResist, windRegen;                                         // •—
@@ -27,7 +28,6 @@ namespace SteamEngineer
                 s.maxHp += Mathf.RoundToInt((e.hpBase + e.hpPerLevel * lv) * m);
                 s.dmgReduction += (e.dmgRedBase + e.dmgRedPerLevel * lv) * m;
                 s.attack += Mathf.RoundToInt((e.attackBase + e.attackPerLevel * lv) * m);
-                s.extraJumps += e.extraJumps;
                 s.maxEnergy += (e.energyMaxBase + e.energyMaxPerLevel * lv) * m;
                 s.energyRegen += (e.regenBase + e.regenPerLevel * lv) * m;
                 s.energyCostMul -= e.costReducePerLevel * lv;

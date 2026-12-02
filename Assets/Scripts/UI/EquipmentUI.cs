@@ -215,7 +215,6 @@ namespace SteamEngineer
             float en = (e.energyMaxBase + e.energyMaxPerLevel * lv) * m; if (en > 0.01f) l.Add($"EN最大+{en:0}");
             float rg = (e.regenBase + e.regenPerLevel * lv) * m; if (rg > 0.01f) l.Add($"EN回復+{rg:0.#}/秒");
             float cr = e.costReducePerLevel * lv; if (cr > 0.0001f) l.Add($"消費-{cr * 100f:0}%");
-            if (e.extraJumps > 0) l.Add($"空中ジャンプ+{e.extraJumps}");
             if (e.jumpBonus > 0.0001f) l.Add($"ジャンプ+{e.jumpBonus * 100f:0}%");
             if (e.moveBonus > 0.0001f) l.Add($"移動+{e.moveBonus * 100f:0}%");
             return l.Count == 0 ? "(数値の強化なし)" : string.Join("  ", l);

@@ -53,7 +53,7 @@ namespace SteamEngineer
                 timer.Stop();
                 string chunks = string.Join(",", report.chunkNames);
                 string skipped = string.Join(",", report.skippedSockets);
-                Debug.Log($"[StageGen] runSeed={run.generationSeed} stageSeed={seed} area={area.name} stage={run.stageIndex} chunks=[{chunks}] parts={{Enemy:{report.enemyCount},Gimmick:{report.gimmickCount},Platform:{report.platformCount},Obstacle:{report.obstacleCount},Wall:{report.wallCount}}} skipped=[{skipped}] result={result} ms={timer.ElapsedMilliseconds}");
+                Debug.Log($"[StageGen] runSeed={run.generationSeed} stageSeed={seed} area={area.name} stage={run.stageIndex} chunks=[{chunks}] parts={{Enemy:{report.enemyCount},Gimmick:{report.gimmickCount},Platform:{report.platformCount},Obstacle:{report.obstacleCount},Wall:{report.wallCount}}} optionalRewardRoutes={report.optionalRewardRouteCount} skipped=[{skipped}] result={result} ms={timer.ElapsedMilliseconds}");
             }
             Debug.Log($"[難易度] 装備パワー {run.EquipPower()} → 敵HP ×{GameManager.Instance.EnemyHpMul:0.00} / ダメージ +{GameManager.Instance.EnemyDmgBonus}");
             if (playerSpawn == null)

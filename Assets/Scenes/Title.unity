@@ -1396,6 +1396,8 @@ MonoBehaviour:
   exhibitionStages: 3
   standardStages: 5
   keepTierOnCarryOver: 0
+  seedOverride: 0
+  showGenerationSeedInGarage: 1
   scaleEnemies: 1
   enemyHpPerPower: 0.05
   enemyHpCap: 2.5

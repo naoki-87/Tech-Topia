@@ -203,6 +203,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5836e4e449e64544ca67e7309c0102bd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SteamEngineer.CloudPlatform
-  stayTime: 1
+  stayTime: 1.2
   respawnTime: 2
   sr: {fileID: 8146591022201431784}

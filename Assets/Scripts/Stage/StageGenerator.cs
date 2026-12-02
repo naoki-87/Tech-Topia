@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using SystemRandom = System.Random;
 using UnityEngine;
 using UnityEngine.Tilemaps;
 
@@ -13,6 +14,7 @@ namespace SteamEngineer
         public int platformCount;
         public int obstacleCount;
         public int wallCount;
+        public int optionalRewardRouteCount;
         public string failureReason;
         public Transform playerSpawn;
 
@@ -23,90 +25,142 @@ namespace SteamEngineer
     {
         public static GameObject TryGenerate(StageGenerationProfile profile, int seed, out StageGenerationReport report)
         {
+            return TryGenerateInternal(profile, seed, out report, false);
+        }
+
+        // Used only by the independent Collider/Physics2D audit. Keeps seeded room and part
+        // selection, but bypasses the generator's tilemap-based reachability rejection rules.
+        public static GameObject TryGenerateForPhysicsAudit(StageGenerationProfile profile, int seed, out StageGenerationReport report)
+        {
+            return TryGenerateInternal(profile, seed, out report, true);
+        }
+
+        static GameObject TryGenerateInternal(StageGenerationProfile profile, int seed, out StageGenerationReport report,
+            bool bypassRouteValidation)
+        {
             report = new StageGenerationReport();
             if (profile == null || profile.startChunks == null || profile.middleChunks == null || profile.endChunks == null)
                 return Fail(report, "PROFILE_INVALID");
             if (profile.minMiddleChunks < 0 || profile.maxMiddleChunks < profile.minMiddleChunks)
                 return Fail(report, "MIDDLE_COUNT_INVALID");
 
-            var randomState = Random.state;
-            Random.InitState(seed);
-            try
+            var random = new SystemRandom(seed);
+            var selected = new List<StageChunk>();
+            var used = new HashSet<StageChunk>();
+            var first = Pick(profile.startChunks, null, used, random);
+            if (first == null) return Fail(report, "START_CHUNK_UNAVAILABLE");
+            selected.Add(first); used.Add(first); report.chunkNames.Add(first.name);
+            string socket = first.exitSocket;
+
+            int count = random.Next(profile.minMiddleChunks, profile.maxMiddleChunks + 1);
+            for (int i = 0; i < count; i++)
             {
-                var selected = new List<StageChunk>();
-                var used = new HashSet<StageChunk>();
-                var first = Pick(profile.startChunks, null, used);
-                if (first == null) return Fail(report, "START_CHUNK_UNAVAILABLE");
-                selected.Add(first); used.Add(first); report.chunkNames.Add(first.name);
-                string socket = first.exitSocket;
-
-                int count = Random.Range(profile.minMiddleChunks, profile.maxMiddleChunks + 1);
-                for (int i = 0; i < count; i++)
-                {
-                    var chunk = Pick(profile.middleChunks, socket, profile.avoidRepeatingChunks ? used : null);
-                    if (chunk == null) return Fail(report, "MIDDLE_CHUNK_UNAVAILABLE");
-                    selected.Add(chunk); used.Add(chunk); socket = chunk.exitSocket; report.chunkNames.Add(chunk.name);
-                }
-
-                var last = Pick(profile.endChunks, socket, used);
-                if (last == null) return Fail(report, "END_CHUNK_UNAVAILABLE");
-                selected.Add(last);
-                report.chunkNames.Add(last.name);
-
-                var root = new GameObject("GeneratedStage");
-                var instanceChunks = new List<StageChunk>(selected.Count);
-                Vector3 cursor = Vector3.zero;
-                float leftEdge = float.MaxValue;
-                float rightEdge = float.MinValue;
-                for (int i = 0; i < selected.Count; i++)
-                {
-                    var source = selected[i];
-                    var instance = Object.Instantiate(source.gameObject, root.transform, false);
-                    var chunk = instance.GetComponent<StageChunk>();
-                    if (chunk == null || !chunk.IsValid)
-                    {
-                        DiscardGeneratedRoot(root);
-                        return Fail(report, "CHUNK_SOCKET_INVALID");
-                    }
-                    instanceChunks.Add(chunk);
-                    instance.transform.position += cursor - chunk.entry.position;
-                    leftEdge = Mathf.Min(leftEdge, chunk.entry.position.x);
-                    cursor = chunk.exit.position;
-                    rightEdge = Mathf.Max(rightEdge, chunk.exit.position.x);
-                    if (i == 0) report.playerSpawn = FindNamedTransform(instance.transform, "PlayerSpawn");
-                }
-
-                int spawnCount = CountNamedTransforms(root.transform, "PlayerSpawn");
-                int goalCount = root.GetComponentsInChildren<StageGoal>(true).Length;
-                if (report.playerSpawn == null || spawnCount != 1 || goalCount != 1)
-                {
-                    DiscardGeneratedRoot(root);
-                    return Fail(report, "SPAWN_OR_GOAL_COUNT_INVALID");
-                }
-                string routeFailure = ValidateStartAndGoalBasicRoute(instanceChunks[0], instanceChunks[instanceChunks.Count - 1], profile);
-                if (routeFailure != null)
-                {
-                    DiscardGeneratedRoot(root);
-                    return Fail(report, routeFailure);
-                }
-                if (!PlaceParts(root, profile, report, instanceChunks))
-                {
-                    DiscardGeneratedRoot(root);
-                    return null;
-                }
-
-                if (!AddStageBounds(root, profile, report, leftEdge, rightEdge))
-                {
-                    DiscardGeneratedRoot(root);
-                    return null;
-                }
-                CountParts(root, report);
-                return root;
+                var chunk = Pick(profile.middleChunks, socket, profile.avoidRepeatingChunks ? used : null, random);
+                if (chunk == null) return Fail(report, "MIDDLE_CHUNK_UNAVAILABLE");
+                selected.Add(chunk); used.Add(chunk); socket = chunk.exitSocket; report.chunkNames.Add(chunk.name);
             }
-            finally { Random.state = randomState; }
+
+            var last = Pick(profile.endChunks, socket, used, random);
+            if (last == null) return Fail(report, "END_CHUNK_UNAVAILABLE");
+            selected.Add(last);
+            report.chunkNames.Add(last.name);
+
+            var root = new GameObject("GeneratedStage");
+            var instanceChunks = new List<StageChunk>(selected.Count);
+            Vector3 cursor = Vector3.zero;
+            float leftEdge = float.MaxValue;
+            float rightEdge = float.MinValue;
+            for (int i = 0; i < selected.Count; i++)
+            {
+                var source = selected[i];
+                var instance = Object.Instantiate(source.gameObject, root.transform, false);
+                var chunk = instance.GetComponent<StageChunk>();
+                if (chunk == null || !chunk.IsValid)
+                {
+                    DiscardGeneratedRoot(root);
+                    return Fail(report, "CHUNK_SOCKET_INVALID");
+                }
+                instanceChunks.Add(chunk);
+                instance.transform.position += cursor - chunk.entry.position;
+                leftEdge = Mathf.Min(leftEdge, chunk.entry.position.x);
+                cursor = chunk.exit.position;
+                rightEdge = Mathf.Max(rightEdge, chunk.exit.position.x);
+                if (i == 0) report.playerSpawn = FindNamedTransform(instance.transform, "PlayerSpawn");
+            }
+
+            int spawnCount = CountNamedTransforms(root.transform, "PlayerSpawn");
+            int goalCount = root.GetComponentsInChildren<StageGoal>(true).Length;
+            if (report.playerSpawn == null || spawnCount != 1 || goalCount != 1)
+            {
+                DiscardGeneratedRoot(root);
+                return Fail(report, "SPAWN_OR_GOAL_COUNT_INVALID");
+            }
+            if (!ValidateRouteDefinitions(root, report))
+            {
+                DiscardGeneratedRoot(root);
+                return null;
+            }
+            string routeFailure = bypassRouteValidation ? null :
+                ValidateStartAndGoalBasicRoute(instanceChunks[0], instanceChunks[instanceChunks.Count - 1], profile);
+            if (routeFailure != null)
+            {
+                DiscardGeneratedRoot(root);
+                return Fail(report, routeFailure);
+            }
+            if (!PlaceParts(root, profile, report, instanceChunks, bypassRouteValidation, random))
+            {
+                DiscardGeneratedRoot(root);
+                return null;
+            }
+
+            ApplyMainRouteEnvironmentLimits(root, profile);
+            if (!AddStageBounds(root, profile, report, leftEdge, rightEdge))
+            {
+                DiscardGeneratedRoot(root);
+                return null;
+            }
+            CountParts(root, report);
+            return root;
         }
 
-        static StageChunk Pick(StageChunk[] choices, string requiredEntry, HashSet<StageChunk> excluded)
+        static bool ValidateRouteDefinitions(GameObject root, StageGenerationReport report)
+        {
+            foreach (var route in root.GetComponentsInChildren<StageRouteDefinition>(true))
+            {
+                if (!route.IsValid(out string reason))
+                {
+                    report.failureReason = reason;
+                    return false;
+                }
+                if (route.routeType == StageRouteType.OptionalRewardRoute)
+                {
+                    if (route.entry == route.transform || route.exit == route.transform ||
+                        !route.entry.IsChildOf(route.transform) || !route.exit.IsChildOf(route.transform))
+                    { report.failureReason = "OPTIONAL_ROUTE_CONNECTOR_OUTSIDE_SECTION"; return false; }
+                    report.optionalRewardRouteCount++;
+                }
+            }
+            return true;
+        }
+
+        static void ApplyMainRouteEnvironmentLimits(GameObject root, StageGenerationProfile profile)
+        {
+            if (profile == null || !profile.limitMainRouteEnvironment) return;
+            foreach (var wind in root.GetComponentsInChildren<AirCurrent>(true))
+            {
+                var route = wind.GetComponentInParent<StageRouteDefinition>();
+                if (route != null && route.routeType == StageRouteType.OptionalRewardRoute) continue;
+                wind.ApplyRouteLimits(profile.maxMainRouteWindPush, profile.maxMainRouteVerticalWindAcceleration, profile.maxMainRouteWindRiseSpeed);
+            }
+            foreach (var cloud in root.GetComponentsInChildren<CloudPlatform>(true))
+            {
+                var route = cloud.GetComponentInParent<StageRouteDefinition>();
+                if (route != null && route.routeType == StageRouteType.OptionalRewardRoute) continue;
+                cloud.EnsureMinimumStayTime(profile.minMainRouteCloudStayTime);
+            }
+        }
+
+        static StageChunk Pick(StageChunk[] choices, string requiredEntry, HashSet<StageChunk> excluded, SystemRandom random)
         {
             if (choices == null || choices.Length == 0) return null;
             var valid = new List<StageChunk>();
@@ -116,7 +170,7 @@ namespace SteamEngineer
                 if (requiredEntry != null && c.entrySocket != requiredEntry) continue;
                 valid.Add(c);
             }
-            return valid.Count == 0 ? null : valid[Random.Range(0, valid.Count)];
+            return valid.Count == 0 ? null : valid[random.Next(0, valid.Count)];
         }
 
         static string ValidateStartAndGoalBasicRoute(StageChunk start, StageChunk end, StageGenerationProfile profile)
@@ -271,7 +325,8 @@ namespace SteamEngineer
             composite.geometryType = CompositeCollider2D.GeometryType.Outlines;
         }
 
-        static bool PlaceParts(GameObject root, StageGenerationProfile profile, StageGenerationReport report, List<StageChunk> orderedChunks)
+        static bool PlaceParts(GameObject root, StageGenerationProfile profile, StageGenerationReport report,
+            List<StageChunk> orderedChunks, bool bypassRouteValidation, SystemRandom random)
         {
             var sockets = new List<StagePartSocket>(root.GetComponentsInChildren<StagePartSocket>(true));
             sockets.Sort((a, b) => SocketPriority(a).CompareTo(SocketPriority(b)));
@@ -298,11 +353,11 @@ namespace SteamEngineer
                     if (!hasFloor) routeBlocked[chunk].Add(x);
                     if (HasBaseRouteObstacle(groundMaps, chunk, x, profile, out bool obstacleTooHigh))
                     {
-                        if (obstacleTooHigh) { report.failureReason = "BASE_ROUTE_OBSTACLE_TOO_HIGH"; return false; }
+                        if (obstacleTooHigh && !bypassRouteValidation) { report.failureReason = "BASE_ROUTE_OBSTACLE_TOO_HIGH"; return false; }
                         routeBlocked[chunk].Add(x);
                     }
                 }
-                if (!HasRouteFloor(groundMaps, chunk, 0) || !HasRouteFloor(groundMaps, chunk, chunk.gridSize.x - 1))
+                if (!bypassRouteValidation && (!HasRouteFloor(groundMaps, chunk, 0) || !HasRouteFloor(groundMaps, chunk, chunk.gridSize.x - 1)))
                 {
                     report.failureReason = "ROUTE_EDGE_FLOOR_MISSING";
                     return false;
@@ -312,7 +367,7 @@ namespace SteamEngineer
                 {
                     foreach (var gap in chunk.routeGaps)
                     {
-                        if (gap.x < 0 || gap.y < 1 || gap.x + gap.y > chunk.gridSize.x || gap.y > profile.maxBasicJumpGap)
+                        if (gap.x < 0 || gap.y < 1 || gap.x + gap.y > chunk.gridSize.x || (!bypassRouteValidation && gap.y > profile.maxBasicJumpGap))
                         {
                             report.failureReason = "BASE_ROUTE_GAP_UNSAFE";
                             return false;
@@ -322,22 +377,22 @@ namespace SteamEngineer
                 }
                 if (chunk.routeSteps != null)
                     foreach (var step in chunk.routeSteps)
-                        if (step.x < 0 || step.x >= chunk.gridSize.x || step.y < 1 || step.y > profile.maxBasicJumpRise)
+                        if (step.x < 0 || step.x >= chunk.gridSize.x || step.y < 1 || (!bypassRouteValidation && step.y > profile.maxBasicJumpRise))
                         {
                             report.failureReason = "BASE_ROUTE_STEP_UNSAFE";
                             return false;
                         }
-                if (LongestRun(routeBlocked[chunk]) > profile.maxBasicJumpGap)
+                if (!bypassRouteValidation && LongestRun(routeBlocked[chunk]) > profile.maxBasicJumpGap)
                 {
                     report.failureReason = "BASE_ROUTE_GAP_UNSAFE";
                     return false;
                 }
             }
-            if (!ValidateJoinedBasicRoute(orderedChunks, routeBlocked, profile, report)) return false;
+            if (!bypassRouteValidation && !ValidateJoinedBasicRoute(orderedChunks, routeBlocked, profile, report)) return false;
 
             foreach (var socket in sockets)
             {
-                if (!socket.required && Random.value > socket.spawnChance)
+                if (!socket.required && random.NextDouble() > socket.spawnChance)
                 {
                     report.skippedSockets.Add(socket.name + ":CHANCE");
                     continue;
@@ -355,13 +410,13 @@ namespace SteamEngineer
                 var origin = new Vector2Int(Mathf.RoundToInt(localPosition.x), Mathf.RoundToInt(localPosition.y));
                 string rejectReason = "NO_CANDIDATE";
                 bool placed = false;
-                foreach (var part in WeightedPartOrder(profile.parts, socket.kind))
+                foreach (var part in WeightedPartOrder(profile.parts, socket.kind, random))
                 {
                     var size = new Vector2Int(Mathf.Max(1, part.footprintSize.x), Mathf.Max(1, part.footprintSize.y));
                     if (!FitsChunk(chunk, origin, size)) { rejectReason = "OUT_OF_BOUNDS"; continue; }
                     if (Overlaps(occupied[chunk], origin, size)) { rejectReason = "OVERLAP"; continue; }
-                    if (!KeepsRouteSafe(chunk, profile, part, origin, size, routeBlocked[chunk])) { rejectReason = "UNSAFE_ROUTE"; continue; }
-                    if (!KeepsJoinedRouteSafe(orderedChunks, routeBlocked, chunk, profile, part, origin, size))
+                    if (!bypassRouteValidation && !KeepsRouteSafe(chunk, profile, part, origin, size, routeBlocked[chunk])) { rejectReason = "UNSAFE_ROUTE"; continue; }
+                    if (!bypassRouteValidation && !KeepsJoinedRouteSafe(orderedChunks, routeBlocked, chunk, profile, part, origin, size))
                     {
                         rejectReason = "UNSAFE_JOINED_ROUTE";
                         continue;
@@ -458,7 +513,11 @@ namespace SteamEngineer
         {
             var maps = new List<Tilemap>();
             foreach (var map in chunk.GetComponentsInChildren<Tilemap>(true))
-                if (map.gameObject.layer == 6 && map.name == "Ground") maps.Add(map);
+                if (map.gameObject.layer == 6 && map.name == "Ground")
+                {
+                    var route = map.GetComponentInParent<StageRouteDefinition>();
+                    if (route == null || route.routeType != StageRouteType.OptionalRewardRoute) maps.Add(map);
+                }
             return maps.ToArray();
         }
 
@@ -475,7 +534,7 @@ namespace SteamEngineer
             }
         }
 
-        static List<StagePart> WeightedPartOrder(StagePart[] parts, StagePartKind kind)
+        static List<StagePart> WeightedPartOrder(StagePart[] parts, StagePartKind kind, SystemRandom random)
         {
             var remaining = new List<StagePart>();
             if (parts == null) return remaining;
@@ -488,7 +547,7 @@ namespace SteamEngineer
             {
                 float total = 0f;
                 foreach (var part in remaining) total += part.weight;
-                float roll = Random.value * total;
+                float roll = (float)random.NextDouble() * total;
                 int chosen = remaining.Count - 1;
                 for (int i = 0; i < remaining.Count; i++)
                 {

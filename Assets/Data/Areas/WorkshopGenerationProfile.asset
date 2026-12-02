@@ -14,12 +14,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SteamEngineer.StageGenerationProfile
   startChunks:
   - {fileID: 4472220489627836894, guid: 16aa0318b4a78ce479955a924d3f4dda, type: 3}
+  - {fileID: 5497380281866043740, guid: c220aad88aaa6b74a8d165a7565e3c65, type: 3}
   middleChunks:
   - {fileID: 614428098350639298, guid: 07e309dee3df8494880ee22da44aef47, type: 3}
   - {fileID: 2291348526648239007, guid: 3b2c28fffa953ad449759838ebf4b2d0, type: 3}
   - {fileID: 79691007226184187, guid: cbb8c67f5caa5f5428e97852d49d370b, type: 3}
+  - {fileID: 5430255049534094705, guid: 41f61cbebc44e5043a7bb75c19164a7c, type: 3}
+  - {fileID: 8027489404481486028, guid: dbcf37b1093a7e6468cb0d65d118d60d, type: 3}
+  - {fileID: 279364583689686033, guid: dc56a940102418348be38745661de825, type: 3}
   endChunks:
   - {fileID: 7079495568914719961, guid: f1d87c9c8ed9d9d4381dbb95af713f06, type: 3}
+  - {fileID: 8083655274594993546, guid: 7acc1fb8671556f459b36654a93c844c, type: 3}
   parts:
   - {fileID: 3375376007616153126, guid: 614b0abc162af4546a46102db18faa66, type: 3}
   - {fileID: 8599948820150907735, guid: f0a251914d6f24948becaf476fac2550, type: 3}

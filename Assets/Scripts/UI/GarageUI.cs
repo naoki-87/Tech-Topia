@@ -48,7 +48,7 @@ namespace SteamEngineer
 
         void LayoutStatus()
         {
-            Anchor((RectTransform)status.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(60f, -30f), new Vector2(1800f, 130f));
+            Anchor((RectTransform)status.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(60f, -30f), new Vector2(1800f, 160f));
             status.enableAutoSizing = false; status.fontSize = 32; status.alignment = TextAlignmentOptions.TopLeft;
             status.textWrappingMode = TextWrappingModes.Normal; status.overflowMode = TextOverflowModes.Truncate; status.raycastTarget = false;
         }
@@ -130,6 +130,11 @@ namespace SteamEngineer
         {
             var gm = GameManager.Instance; var run = gm.Run; var save = gm.Save; var st = PlayerStats.Build(run);
             var sb = new StringBuilder();
+            if (gm.showGenerationSeedInGarage)
+            {
+                int nextStageSeed = unchecked(run.generationSeed + (run.stagesCleared + 1) * 10007 + run.stageIndex);
+                sb.AppendLine($"Debug Seed: run={run.generationSeed} nextStage={nextStageSeed}");
+            }
             sb.AppendLine($"工房ランク {rankNames[Mathf.Clamp(save.rank, 0, 4)]}   HP {run.hp}/{st.maxHp}   攻撃力 {st.attack + run.AttackBonus()}   エネルギー {st.maxEnergy:0}   汎用素材 {save.commonMaterials}");
             sb.AppendLine($"敵の強さ HP×{gm.EnemyHpMul:0.00} / ダメージ+{gm.EnemyDmgBonus}   装備パワー {run.EquipPower()}" + (st.setBonus ? "   ★統一ボーナス" : ""));
             if (notice != "") sb.AppendLine(notice);
@@ -191,7 +196,6 @@ namespace SteamEngineer
             float en = (e.energyMaxBase + e.energyMaxPerLevel * lv) * m; if (en > 0.01f) l.Add($"EN最大+{en:0}");
             float rg = (e.regenBase + e.regenPerLevel * lv) * m; if (rg > 0.01f) l.Add($"EN回復+{rg:0.#}/秒");
             float cr = e.costReducePerLevel * lv; if (cr > 0.0001f) l.Add($"消費-{cr * 100f:0}%");
-            if (e.extraJumps > 0) l.Add($"空中ジャンプ+{e.extraJumps}");
             if (e.jumpBonus > 0.0001f) l.Add($"ジャンプ+{e.jumpBonus * 100f:0}%");
             if (e.moveBonus > 0.0001f) l.Add($"移動+{e.moveBonus * 100f:0}%");
             return l.Count == 0 ? "(数値の強化なし)" : string.Join("  ", l);
@@ -209,7 +213,7 @@ namespace SteamEngineer
                 sb.AppendLine("<color=#D9A520>【ステータス合計】</color>");
                 sb.AppendLine($"最大HP {st.maxHp}   攻撃力 {st.attack + run.AttackBonus()}   ダメージ軽減 {st.dmgReduction * 100f:0}%");
                 sb.AppendLine($"エネルギー最大 {st.maxEnergy:0}   回復 {st.energyRegen:0.#}/秒   消費 ×{st.energyCostMul:0.00}");
-                sb.AppendLine($"ジャンプ ×{st.jumpMul:0.00}   移動 ×{st.moveMul:0.00}   空中ジャンプ {st.extraJumps}回");
+                sb.AppendLine($"ジャンプ ×{st.jumpMul:0.00}   移動 ×{st.moveMul:0.00}   空中ジャンプ {PlayerStats.BaseAirJumps}回");
                 sb.AppendLine("装備統一ボーナス: " + (st.setBonus ? "発動中" : "なし"));
                 sb.AppendLine(); sb.AppendLine("<color=#D9A520>【遺物】</color>");
                 if (run.relics.Count == 0) sb.AppendLine("なし");

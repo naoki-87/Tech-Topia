@@ -5,9 +5,18 @@ namespace SteamEngineer
     public class AirCurrent : MonoBehaviour
     {
         public Vector2 push = new Vector2(-3f, 0f);   // x: ‰¡‚É‰Á‚í‚é‘¬“x(ƒ}ƒX/•b)  y: ãŒü‚«‚Ì‰Á‘¬“x(ã¸‹C—¬)
+        public float maxHorizontalPush = 3f, maxVerticalAcceleration = 33f;
+        public float maxRise = 8f;
         public float period = 0f, onTime = 2f;        // “Ë•—: period•b‚²‚Æ‚ÉonTime•b‚¾‚¯‚­(0‚È‚çíŽž)
         public SpriteRenderer sr; public float visibleAlpha = 0.35f;
         bool Active => period <= 0f || Time.time % period < onTime;
+
+        public void ApplyRouteLimits(float horizontal, float verticalAcceleration, float riseSpeed)
+        {
+            maxHorizontalPush = Mathf.Min(maxHorizontalPush, horizontal);
+            maxVerticalAcceleration = Mathf.Min(maxVerticalAcceleration, verticalAcceleration);
+            maxRise = Mathf.Min(maxRise, riseSpeed);
+        }
 
         void Update()
         {
@@ -17,8 +26,9 @@ namespace SteamEngineer
         void OnTriggerStay2D(Collider2D other)
         {
             if (!Active || !other.TryGetComponent(out PlayerController p)) return;
-            var w = push; w.x *= 1f - p.Stats.windResist;      // –XŽq‚Ì“Á«‚Å‰¡•—‚ðŒyŒ¸(ã¸‹C—¬‚ÍŒyŒ¸‚µ‚È‚¢)
-            p.SetWind(w);
+            var w = push; w.x = Mathf.Clamp(w.x * (1f - p.Stats.windResist), -maxHorizontalPush, maxHorizontalPush);
+            w.y = Mathf.Clamp(w.y, -maxVerticalAcceleration, maxVerticalAcceleration);      // –XŽq‚Ì“Á«‚Å‰¡•—‚ðŒyŒ¸(ã¸‹C—¬‚ÍŒyŒ¸‚µ‚È‚¢)
+            p.SetWind(w, maxRise);
         }
     }
 }

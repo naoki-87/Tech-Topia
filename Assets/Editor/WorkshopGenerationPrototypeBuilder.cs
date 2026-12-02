@@ -47,13 +47,22 @@ namespace SteamEngineer.EditorTools
             profile.groundInteriorDepth = 4;
 
             var start = BuildChunk("Workshop_Start", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.Start, 0);
+            var startB = BuildChunk("Workshop_Start_B", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.Start, 1);
             var middleA = BuildChunk("Workshop_Middle_A", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.Middle, 0);
             var middleB = BuildChunk("Workshop_Middle_B", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.Middle, 1);
             var middleC = BuildChunk("Workshop_Middle_C", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.Middle, 2);
+            var middleD = BuildChunk("Workshop_Middle_D", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.Middle, 3);
+            var middleE = BuildChunk("Workshop_Middle_E", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.Middle, 4);
+            var middleF = BuildChunk("Workshop_Middle_F", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.Middle, 5);
             var end = BuildChunk("Workshop_End", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.End, 0);
-            profile.startChunks = new[] { start.GetComponent<StageChunk>() };
-            profile.middleChunks = new[] { middleA.GetComponent<StageChunk>(), middleB.GetComponent<StageChunk>(), middleC.GetComponent<StageChunk>() };
-            profile.endChunks = new[] { end.GetComponent<StageChunk>() };
+            var endB = BuildChunk("Workshop_End_B", profile.groundSurfaceTile, profile.groundInteriorTile, profile.groundInteriorDepth, goal, ChunkKind.End, 1);
+            profile.startChunks = new[] { start.GetComponent<StageChunk>(), startB.GetComponent<StageChunk>() };
+            profile.middleChunks = new[]
+            {
+                middleA.GetComponent<StageChunk>(), middleB.GetComponent<StageChunk>(), middleC.GetComponent<StageChunk>(),
+                middleD.GetComponent<StageChunk>(), middleE.GetComponent<StageChunk>(), middleF.GetComponent<StageChunk>()
+            };
+            profile.endChunks = new[] { end.GetComponent<StageChunk>(), endB.GetComponent<StageChunk>() };
             profile.parts = new[]
             {
                 walkerPart.GetComponent<StagePart>(), repairPart.GetComponent<StagePart>(), blockPart.GetComponent<StagePart>(),
@@ -70,10 +79,34 @@ namespace SteamEngineer.EditorTools
             EditorUtility.SetDirty(profile);
             EditorUtility.SetDirty(area);
             AssetDatabase.SaveAssets();
-            Debug.Log("[ステージ生成] Workshop section and modular part prefabs/profile created.");
+            if (!StageChunkValidationTool.ValidateWorkshopCatalog(profile))
+                throw new InvalidOperationException("Generated Workshop chunk catalog failed validation. See StageChunkCheck logs.");
+            Debug.Log("[ステージ生成] Workshop 10 chunk prefabs (2 start, 6 middle, 2 end), modular parts and profile created.");
         }
 
         enum ChunkKind { Start, Middle, End }
+
+        static Vector2Int[] GetRouteGaps(ChunkKind kind, int layout)
+        {
+            if (kind == ChunkKind.Start && layout == 1) return new[] { new Vector2Int(8, 1) };
+            if (kind == ChunkKind.End && layout == 1) return new[] { new Vector2Int(4, 1) };
+            if (kind != ChunkKind.Middle) return Array.Empty<Vector2Int>();
+            switch (layout)
+            {
+                case 1: return new[] { new Vector2Int(5, 2) };
+                case 3: return new[] { new Vector2Int(2, 2) };
+                case 4: return new[] { new Vector2Int(7, 2) };
+                case 5: return new[] { new Vector2Int(3, 1), new Vector2Int(8, 1) };
+                default: return Array.Empty<Vector2Int>();
+            }
+        }
+
+        static bool IsGap(Vector2Int[] gaps, int x)
+        {
+            foreach (var gap in gaps)
+                if (x >= gap.x && x < gap.x + gap.y) return true;
+            return false;
+        }
 
         static GameObject BuildChunk(string name, TileBase surfaceTile, TileBase interiorTile, int interiorDepth,
             GameObject goalPrefab, ChunkKind kind, int layout)
@@ -106,6 +139,15 @@ namespace SteamEngineer.EditorTools
                 interiorMap.tileAnchor = new Vector3(0.5f, 0.5f, 0f);
                 interior.GetComponent<TilemapRenderer>().sortingOrder = 0;
 
+                // Keep the underground fill solid as well as visible. Its separate
+                // static composite follows the same gap pattern as the surface.
+                var interiorBody = interior.AddComponent<Rigidbody2D>();
+                interiorBody.bodyType = RigidbodyType2D.Static;
+                var interiorTileCollider = interior.AddComponent<TilemapCollider2D>();
+                var interiorComposite = interior.AddComponent<CompositeCollider2D>();
+                interiorTileCollider.compositeOperation = Collider2D.CompositeOperation.Merge;
+                interiorComposite.geometryType = CompositeCollider2D.GeometryType.Outlines;
+
                 var body = ground.AddComponent<Rigidbody2D>();
                 body.bodyType = RigidbodyType2D.Static;
                 var tileCollider = ground.AddComponent<TilemapCollider2D>();
@@ -113,24 +155,22 @@ namespace SteamEngineer.EditorTools
                 tileCollider.compositeOperation = Collider2D.CompositeOperation.Merge;
                 composite.geometryType = CompositeCollider2D.GeometryType.Outlines;
 
+                var gaps = GetRouteGaps(kind, layout);
+                chunk.routeGaps = gaps;
                 for (int x = 0; x < 12; x++)
                 {
-                    bool gap = kind == ChunkKind.Middle && layout == 1 && (x == 5 || x == 6);
-                    if (gap) continue;
+                    if (IsGap(gaps, x)) continue;
                     map.SetTile(new Vector3Int(x, -1, 0), surfaceTile);
                     for (int depth = 1; depth <= interiorDepth; depth++)
                         interiorMap.SetTile(new Vector3Int(x, -1 - depth, 0), interiorTile);
                 }
-                if (kind == ChunkKind.Middle && layout == 1)
-                    chunk.routeGaps = new[] { new Vector2Int(5, 2) };
-
                 if (kind == ChunkKind.Start)
-                    Marker(root.transform, "PlayerSpawn", new Vector3(1.5f, 1f, 0f));
+                    Marker(root.transform, "PlayerSpawn", new Vector3(layout == 0 ? 1.5f : 2.5f, 1f, 0f));
                 if (kind == ChunkKind.End)
                 {
                     var goal = (GameObject)PrefabUtility.InstantiatePrefab(goalPrefab);
                     goal.transform.SetParent(root.transform, false);
-                    goal.transform.localPosition = new Vector3(10.5f, 3f, 0f);
+                    goal.transform.localPosition = new Vector3(layout == 0 ? 10.5f : 9.5f, 3f, 0f);
                 }
                 if (kind == ChunkKind.Middle)
                 {
@@ -143,12 +183,16 @@ namespace SteamEngineer.EditorTools
                     }
                     else if (layout == 1)
                         PartSocket(root.transform, "ObstacleSocket", StagePartKind.Obstacle, new Vector3(3f, 0f, 0f), false, 0.5f);
-                    else
+                    else if (layout == 2)
                     {
                         PartSocket(root.transform, "PlatformSocket", StagePartKind.Platform, new Vector3(3f, 0f, 0f), false, 0.7f);
                         PartSocket(root.transform, "GimmickSocket", StagePartKind.Gimmick, new Vector3(5f, 0f, 0f), false, 0.55f);
                         PartSocket(root.transform, "ObstacleSocket", StagePartKind.Obstacle, new Vector3(10f, 0f, 0f), false, 0.45f);
                     }
+                    else if (layout == 4)
+                        PartSocket(root.transform, "GimmickSocket", StagePartKind.Gimmick, new Vector3(5f, 0f, 0f), false, 0.45f);
+                    else if (layout == 5)
+                        PartSocket(root.transform, "WallSocket", StagePartKind.Wall, new Vector3(2f, 4f, 0f), false, 0.45f);
                 }
 
                 var saved = PrefabUtility.SaveAsPrefabAsset(root, path);

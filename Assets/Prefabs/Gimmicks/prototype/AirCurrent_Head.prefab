@@ -98,6 +98,9 @@ MonoBehaviour:
   onTime: 2
   sr: {fileID: 2969608741873108666}
   visibleAlpha: 0.35
+  maxHorizontalPush: 3
+  maxVerticalAcceleration: 33
+  maxRise: 8
 --- !u!1 &856526535394121577
 GameObject:
   m_ObjectHideFlags: 0

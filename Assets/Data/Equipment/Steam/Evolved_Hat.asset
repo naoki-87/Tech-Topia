@@ -26,7 +26,6 @@ MonoBehaviour:
   dmgRedPerLevel: 0.08
   attackBase: 0
   attackPerLevel: 0
-  extraJumps: 0
   dashCdReductionPerLevel: 0
   energyMaxBase: 0
   energyMaxPerLevel: 0

@@ -89,13 +89,13 @@ namespace SteamEngineer
                     else
                     {
                         if (jumpsUsed == 0) jumpsUsed = 1;
-                        bool canAir = jumpsUsed < 1 + Stats.extraJumps;
+                        bool canAir = jumpsUsed < 1 + PlayerStats.BaseAirJumps;
                         if (canAir && energy.TryUse(airJumpCost * Stats.airJumpCostMul))
                         {
                             v.y = jumpSpeed * Stats.jumpMul; jumpsUsed++; buffer = 0;
                             AudioManager.Jump();
                         }
-                        else Debug.Log($"[空中ジャンプ不可] 回数 {jumpsUsed}/{1 + Stats.extraJumps}  エネルギー {energy.Current:0}");
+                        else Debug.Log($"[空中ジャンプ不可] 回数 {jumpsUsed}/{1 + PlayerStats.BaseAirJumps}  エネルギー {energy.Current:0}");
                     }
                 }
                 if (jumpUp && v.y > 0) v.y *= 0.5f;

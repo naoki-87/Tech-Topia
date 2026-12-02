@@ -4,8 +4,9 @@ namespace SteamEngineer
     // ‰_‚Ì‘«ê: æ‚é‚Æ stayTime •bŒã‚ÉÁ‚¦ArespawnTime •bŒã‚É•œŠˆ‚·‚é
     public class CloudPlatform : MonoBehaviour
     {
-        public float stayTime = 0.8f, respawnTime = 3f; public SpriteRenderer sr;
+        public float stayTime = 1.2f, respawnTime = 3f; public SpriteRenderer sr;
         Collider2D col; bool busy;
+        public void EnsureMinimumStayTime(float seconds) { stayTime = Mathf.Max(stayTime, seconds); }
         void Awake() { col = GetComponent<Collider2D>(); if (!sr) sr = GetComponentInChildren<SpriteRenderer>(); }
         void OnCollisionEnter2D(Collision2D c)
         {

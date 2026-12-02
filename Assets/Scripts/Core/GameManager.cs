@@ -14,6 +14,11 @@ namespace SteamEngineer
         [Header("1周の長さ")]
         public int visitsPerArea = 2; public RunLength runLength = RunLength.Exhibition; public int exhibitionStages = 3, standardStages = 5;        // 各エリアを何回使うか(2エリア × 2 = 4エリア)
         public bool keepTierOnCarryOver = false;   // 次の周回で、解放済みの装備を、解放したティアのまま使うか
+        [Header("ステージ生成デバッグ")]
+        [Tooltip("0なら通常のランダムseed。1以上なら周回seedを固定して生成を再現する")]
+        [Min(0)]
+        public int seedOverride;
+        public bool showGenerationSeedInGarage = true;
         [Header("敵の強さ")]
         public bool scaleEnemies = true;
         public float enemyHpPerPower = 0.05f, enemyHpCap = 2.5f, enemyHpPerArea = 0.12f;
@@ -65,7 +70,7 @@ namespace SteamEngineer
             RunState.StagesPerArea = runLength == RunLength.Exhibition ? exhibitionStages : standardStages;
             int visits = runLength == RunLength.Exhibition ? visitsPerArea : 1;
             Run = new RunState(allAreas, starters, Save, lv, visits, FindEquipment, keepTierOnCarryOver);
-            Run.generationSeed = Random.Range(1, int.MaxValue);
+            Run.generationSeed = seedOverride == 0 ? Random.Range(1, int.MaxValue) : seedOverride;
             foreach (var e in new System.Collections.Generic.List<ItemEntry>(Save.carry))
             {
                 var it = ItemManager.Find(e.id); int n = Mathf.Min(e.count, Save.ItemOwned(e.id), ItemManager.CarryPerKind);
